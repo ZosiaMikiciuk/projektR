@@ -120,5 +120,39 @@ dane$sleep_quality <- ifelse(dane$sleep_quality == "", NA, dane$sleep_quality)
 ```{r}
 #zadanie domowe
 #metody wypełnienia braków (z wykładu)
+#wybrałyśmy  PMM (Predictive Mean Matching)
+```
+
+```{r}
+dane_naprawione <- read.csv("dane_naprawione.csv", sep=",")
+```
+
+
+```{r}
+#rysowanie ggmice
+library(mitml)
+library(glmnet)
+library(ggmice)
+library(mice)
+library(ggplot2)
+
+
+data(dane_naprawione, package = "mice")
+plot_miss(dane_naprawione)
+plot_pattern(dane_naprawione)
+```
+```{r}
+imp <- mice(dane_naprawione, method = "pmm", m = 5, seed = 123)
+
+# 1. Wykres zbieżności łańcuchów z linią trendu
+plot_trace(imp, trend = TRUE)
+
+# 2. Wykres rozrzutu (zależność dwóch zmiennych - oryginał vs imputacje)
+ggmice(imp, aes(x = study_hours_per_day, y = attendance_percentage)) + geom_point()
+
+# 3. Wykresy gęstości dla zmiennych z brakami (oryginał vs imputacje)
+ggmice(imp, aes(x = attendance_percentage)) + geom_density()
+ggmice(imp, aes(x = time_management_score)) + geom_density()
+
 ```
 
