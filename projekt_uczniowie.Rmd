@@ -147,12 +147,49 @@ imp <- mice(dane_naprawione, method = "pmm", m = 5, seed = 123)
 # 1. Wykres zbieżności łańcuchów z linią trendu
 plot_trace(imp, trend = TRUE)
 
-# 2. Wykres rozrzutu (zależność dwóch zmiennych - oryginał vs imputacje)
+# 2. Wykresy rozrzutu (kropki) - sprawdzamy każdą z 3 zmiennych z brakami
 ggmice(imp, aes(x = study_hours_per_day, y = attendance_percentage)) + geom_point()
+ggmice(imp, aes(x = study_hours_per_day, y = time_management_score)) + geom_point()
+ggmice(imp, aes(x = previous_exam_score, y = previous_gpa)) + geom_point()
 
-# 3. Wykresy gęstości dla zmiennych z brakami (oryginał vs imputacje)
+# 3. Wykresy gęstości (linie) - dla wszystkich 3 zmiennych liczbowych z brakami
 ggmice(imp, aes(x = attendance_percentage)) + geom_density()
 ggmice(imp, aes(x = time_management_score)) + geom_density()
+ggmice(imp, aes(x = previous_gpa)) + geom_density()
 
+```
+
+```{r}
+library(VIM)
+
+# Bierzemy gotowy zbiór z uzupełnionymi liczbami po mice
+dane_po_pmm <- complete(imp, 1)
+```
+
+```{r}
+# KROK 1: Wykształcenie rodziców -> dopasowujemy po dochodzie rodziny i typie/poziomie szkoły
+dane_gotowe <- hotdeck(
+  dane_po_pmm,
+  variable = "parent_education",
+  domain_var = c("family_income", "education_level", "school_type")
+)
+
+# KROK 2: Jakość notatek -> dopasowujemy po poziomie edukacji i sortujemy po godzinach nauki
+dane_gotowe <- hotdeck(
+  dane_gotowe,
+  variable = "notes_quality",
+  domain_var = c("education_level", "gender"),
+  ord_var = c("study_hours_per_day", "time_management_score")
+)
+
+# KROK 3: Jakość snu -> dopasowujemy po poziomie edukacji i sortujemy po godzinach snu i stresie
+dane_gotowe <- hotdeck(
+  dane_gotowe,
+  variable = "sleep_quality",
+  domain_var = "education_level",
+  ord_var = c("sleep_hours", "stress_level")
+)
+
+View(dane_gotowe)
 ```
 
