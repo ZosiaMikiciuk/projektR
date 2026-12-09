@@ -193,3 +193,187 @@ dane_gotowe <- hotdeck(
 View(dane_gotowe)
 ```
 
+```{r}
+#zapisuje dane gotowe - bez braków danych
+# Zapisuje obiekt dane_gotowe do pliku w folderze Twojego projektu
+saveRDS(dane_gotowe, file = "dane_gotowe.rds")
+
+
+#TO DO WCZYTYWANIA!!
+dane_gotowe <- readRDS("dane_gotowe.rds")
+```
+
+
+## 3. Wizualizacje danych
+
+1. skala problemu - wykres słupkowy zdawolności 
+Jaki procent uczniów zdaje, a jaki oblewa (wiemy, że 22,6% nie zdaje).
+
+2. hamulce zdawalności – co odróżnia oblewających od zdających
+Porównanie rozkładu kluczowych nawyków w podziale na Pass i Fail — np. frekwencji (attendance_percentage), odrabiania zadań (assignment_completion_rate) oraz godzin nauki (study_hours_per_day).
+
+3. Efektywność metod nauki - słupkowy lub punktowy
+Jak rośnie odsetek zdających wraz z liczbą rozwiązanych testów próbnych (practice_tests_completed) lub jakością notatek (notes_quality).
+
+4. Mapa grupy największego ryzyka (Wykres punktowy / mapa ciepła dwóch czynników naraz) np. Frekwencja + Zarządzanie czasem / Stres w podziale na Pass/Fail)
+Gdzie na wykresie skupiają się czerwone punkty (Fail) — np. róg wykresu łączący niską frekwencję i słabe zarządzanie czasem (time_management_score) lub wysoki lęk egzaminacyjny (exam_anxiety_level).
+
+5. Mapa korelacji czynników
+Które nawyki są ze sobą powiązane i najsilniej łączą się z wynikiem końcowym.
+
+6. Równość szans / wpływ zaplecza domowego (Wykres słupkowy skumulowany 100%):
+Dochód rodziny lub wykształcenie rodziców vs pass_status)
+Odsetek osób zdających i oblewających w podziale na sytuację materialną (family_income) lub wykształcenie rodziców (parent_education)
+
+potem można drugi raz zrobić mape korlacji z tym 6 
+
+
+1. Skala problemu – Wykres słupkowy zdawalności
+2. Hamulce zdawalności – Wykresy pudełkowe
+3. Efektywność metod nauki – Wykres słupkowy lub liniowy
+4. Mapa grupy największego ryzyka – Wykres rozrzutu (kropki) lub mapa ciepła 2D
+5. Mapa korelacji czynników – Macierz korelacji (kolorowa szachownica)
+6. Równość szans – Wykres słupkowy skumulowany 100%
+
+
+1. ggplot() + geom_bar()
+   geom_text() (do wpisania procentów nad słupkami)
+2. geom_boxplot()
+3. geom_line() + geom_point() (dla liczby testów próbnych) lub geom_col() (dla jakości notatek)
+4. geom_histogram()
+5. geom_boxplot() + facet_wrap
+6. geom_bar(position = "fill")
+
+```{r}
+# 1. skala problemu - wykres słupkowy zdawolności
+library(tidyverse)
+
+# 1. Przygotowanie małej tabeli podsumowującej (liczebność i procenty)
+dane_wykres1 <- dane_gotowe %>%
+  count(pass_status) %>%
+  mutate(
+    procent = n / sum(n) * 100,
+    etykieta = paste0(round(procent, 1), "%\n(", format(n, big.mark = " "), " osób)")
+  )
+
+# 2. Rysowanie wykresu słupkowego
+ggplot(dane_wykres1, aes(x = pass_status, y = procent, fill = pass_status)) +
+  geom_col(width = 0.55) +
+  geom_text(
+    aes(label = etykieta),
+    vjust = -0.3,
+    size = 4,
+    fontface = "bold"
+  ) +
+  scale_fill_manual(values = c("Fail" = "#eb5161", "Pass" = "#3e7c22")) +
+  scale_y_continuous(limits = c(0, 92), labels = function(x) paste0(x, "%")) +
+  labs(
+    title = "Skala problemu: Wyniki egzaminu końcowego",
+    subtitle = "Odsetek uczniów zdających i niezdających egzaminu",
+    x = "Status egzaminu",
+    y = "Odsetek uczniów (%)"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    legend.position = "none",
+    plot.title = element_text(face = "bold")
+  )
+```
+
+```{r}
+library(tidyverse)
+library(ggiraph)
+
+# 1. Liczymy statystyki i przygotowujemy tekst do dymka dla każdego pudełka
+statystyki_pudelka <- dane_gotowe %>%
+  select(pass_status, attendance_percentage, assignment_completion_rate, study_hours_per_day) %>%
+  pivot_longer(
+    cols = c(attendance_percentage, assignment_completion_rate, study_hours_per_day),
+    names_to = "nawyk",
+    values_to = "wartosc"
+  ) %>%
+  mutate(
+    nawyk = recode(
+      nawyk,
+      "attendance_percentage" = "Frekwencja (%)",
+      "assignment_completion_rate" = "Odrabianie zadań (%)",
+      "study_hours_per_day" = "Nauka dziennie (h)"
+    )
+  ) %>%
+  group_by(nawyk, pass_status) %>%
+  summarise(
+    mediana = round(median(wartosc), 1),
+    q1 = round(quantile(wartosc, 0.25), 1),
+    q3 = round(quantile(wartosc, 0.75), 1),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    wniosek = case_when(
+      nawyk == "Frekwencja (%)" & pass_status == "Fail" ~ "Próg alarmowy: spadek poniżej ~83% zwiększa ryzyko oblania.",
+      nawyk == "Frekwencja (%)" & pass_status == "Pass" ~ "Zdający utrzymują wysoką regularność obecności na zajęciach.",
+      nawyk == "Nauka dziennie (h)" & pass_status == "Fail" ~ "Próg alarmowy: ok. 2h dziennie to często za mało, by zdać.",
+      nawyk == "Nauka dziennie (h)" & pass_status == "Pass" ~ "Typowy zdający uczy się blisko 3h dziennie (wyraźnie więcej niż Fail).",
+      nawyk == "Odrabianie zadań (%)" & pass_status == "Fail" ~ "Próg alarmowy: oddawanie poniżej 67% prac sygnalizuje braki.",
+      nawyk == "Odrabianie zadań (%)" & pass_status == "Pass" ~ "Systematyczne oddawanie ok. 71%+ prac wspiera zdawalność."
+    ),
+    opis_dymek = paste0(
+      "<b>", nawyk, " – ", pass_status, "</b><br>",
+      "Mediana (typowy uczeń): <b>", mediana, "</b><br>",
+      "Połowa grupy mieści się w przedziale: ", q1, " – ", q3, "<br>",
+      "<i>Wniosek: ", wniosek, "</i>"
+    )
+  )
+
+# 2. Łączymy opisy dymków z danymi do wykresu
+dane_wykres2 <- dane_gotowe %>%
+  select(pass_status, attendance_percentage, assignment_completion_rate, study_hours_per_day) %>%
+  pivot_longer(
+    cols = c(attendance_percentage, assignment_completion_rate, study_hours_per_day),
+    names_to = "nawyk",
+    values_to = "wartosc"
+  ) %>%
+  mutate(
+    nawyk = recode(
+      nawyk,
+      "attendance_percentage" = "Frekwencja (%)",
+      "assignment_completion_rate" = "Odrabianie zadań (%)",
+      "study_hours_per_day" = "Nauka dziennie (h)"
+    )
+  ) %>%
+  left_join(statystyki_pudelka, by = c("nawyk", "pass_status"))
+
+# 3. Rysujemy dokładnie ten sam wykres ggplot2, tylko z interaktywnym geom_boxplot_interactive
+p2 <- ggplot(dane_wykres2, aes(x = pass_status, y = wartosc, fill = pass_status)) +
+  geom_boxplot_interactive(
+    aes(tooltip = opis_dymek, data_id = paste(nawyk, pass_status)),
+    alpha = 0.85,
+    outlier.alpha = 0.1,
+    outlier.size = 0.8
+  ) +
+  facet_wrap(~ nawyk, scales = "free_y") +
+  scale_fill_manual(values = c("Fail" = "#eb5161", "Pass" = "#3e7c22")) +
+  labs(
+    title = "Hamulce zdawalności: Nawyki uczniów zdających i oblewających",
+    subtitle = "Porównanie rozkładu kluczowych nawyków w podziale na wynik egzaminu (najedź na pudełko)",
+    x = "Status egzaminu",
+    y = "Wartość wskaźnika"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    legend.position = "none",
+    plot.title = element_text(face = "bold", size = 13),
+    strip.text = element_text(face = "bold", size = 10)
+  )
+
+# 4. Wyświetlamy interaktywny wykres z ładnym białym dymkiem i podświetleniem pudełka po najechaniu
+girafe(
+  ggobj = p2,
+  options = list(
+    opts_tooltip(css = "background-color:white;color:#2c3e50;padding:10px;border-radius:6px;box-shadow: 0 2px 8px rgba(0,0,0,0.15);font-family:sans-serif;font-size:12px;"),
+    opts_hover(css = "fill-opacity:1;stroke:#2c3e50;stroke-width:1.5px;")
+  )
+)
+```
+
+
+
