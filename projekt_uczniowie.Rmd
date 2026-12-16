@@ -378,9 +378,14 @@ girafe(
 ```
 ```{r}
 library(tidyverse)
+library(gganimate)
 
-# 1. Przygotowujemy dane i ustawiamy logiczną kolejność kategorii notatek
+# 1. Przygotowujemy pełny zakres danych (od 0 do 20 testów)
 dane_wykres3 <- dane_gotowe %>%
+  filter(
+    !is.na(notes_quality),
+    !is.na(practice_tests_completed)
+  ) %>%
   mutate(
     notes_quality = factor(notes_quality, levels = c("Poor", "Average", "Excellent"))
   ) %>%
@@ -390,12 +395,15 @@ dane_wykres3 <- dane_gotowe %>%
     .groups = "drop"
   )
 
-# 2. Rysujemy czytelny wykres z przybliżoną osią Y (50% - 100%)
-ggplot(dane_wykres3, aes(x = practice_tests_completed, y = zdawalnosc, color = notes_quality)) +
-  geom_line(linewidth = 1, alpha = 0.85, position = position_dodge(width = 0.25)) +
-  geom_point(size = 2.3, position = position_dodge(width = 0.25)) +
+# 2. Rysujemy same ciągłe linie do samego końca (0–20) bez żadnych kropek
+p3 <- ggplot(dane_wykres3, aes(
+  x = practice_tests_completed,
+  y = zdawalnosc,
+  color = notes_quality
+)) +
+  geom_line(linewidth = 1.3, alpha = 0.9) +
   scale_color_manual(
-    values = c("Poor" = "#e74c3c", "Average" = "#f39c12", "Excellent" = "#2ecc71"),
+    values = c("Poor" = "#eb5161", "Average" = "#f39c12", "Excellent" = "#3e7c22"),
     labels = c("Poor" = "Słabe (Poor)", "Average" = "Średnie (Average)", "Excellent" = "Świetne (Excellent)")
   ) +
   scale_x_continuous(breaks = seq(0, 20, by = 2)) +
@@ -403,19 +411,31 @@ ggplot(dane_wykres3, aes(x = practice_tests_completed, y = zdawalnosc, color = n
   coord_cartesian(ylim = c(50, 102)) +
   labs(
     title = "Efektywność metod nauki: Testy próbne a jakość notatek",
-    subtitle = "Odsetek zdających rośnie wraz z liczbą testów; jakość notatek ma drugorzędny wpływ",
+    subtitle = "Liczba rozwiązanych testów: {round(frame_along)} | Odsetek zdających rośnie niezależnie od notatek",
     x = "Liczba rozwiązanych testów próbnych",
     y = "Odsetek zdających (%)",
     color = "Jakość notatek:"
   ) +
-  theme_minimal(base_size = 11) +
+  theme_minimal(base_size = 12) +
   theme(
-    plot.title = element_text(face = "bold", size = 12.5),
-    plot.subtitle = element_text(size = 10, color = "#555555"),
+    plot.title = element_text(face = "bold", size = 13, color = "#2c3e50"),
+    plot.subtitle = element_text(size = 10.5, color = "#555555"),
     legend.position = "bottom",
     legend.title = element_text(face = "bold"),
     panel.grid.minor = element_blank()
-  )
+  ) +
+  transition_reveal(practice_tests_completed)
+
+# 3. Renderujemy płynną animację do samego końca
+animate(
+  p3,
+  nframes = 80,
+  fps = 15,
+  width = 750,
+  height = 480,
+  end_pause = 25,
+  renderer = gifski_renderer()
+)
 ```
 chyba bym wyrzucila ten wykres nie wiem czy jest potrzebny, bo nie widać różnicy w jakości notatek, a wykres jest trochę za bardzo zagmatwany.
 No chyba, że można by zrobić z tego wniosek - nie wiem. mozna o to spytać 
@@ -423,180 +443,259 @@ No chyba, że można by zrobić z tego wniosek - nie wiem. mozna o to spytać
 ```{r}
 library(tidyverse)
 
-ggplot(dane_gotowe, aes(x = attendance_percentage, fill = pass_status)) +
-  geom_histogram(
-    binwidth = 2,
-    position = "identity",
-    alpha = 0.6,
-    color = "white"
+# 1. Automatycznie wykrywamy kolumnę z czasem nauki
+kolumna_nauki <- intersect(c("study_hours_per_day", "study_hours", "hours_studied"), names(dane_gotowe))[1]
+
+dane_wykres4 <- dane_gotowe %>%
+  rename(czas_nauki = all_of(kolumna_nauki)) %>%
+  filter(!is.na(czas_nauki), !is.na(exam_score))
+
+# 2. Mapa ciepła w jednolitym fioletowym gradientcie + próg zaliczenia (50 pkt) i linia trendu
+ggplot(dane_wykres4, aes(x = czas_nauki, y = exam_score)) +
+  geom_bin2d(bins = 32) +
+  geom_hline(
+    aes(yintercept = 50, color = "Próg zaliczenia (50 pkt)"),
+    linetype = "dashed",
+    linewidth = 1
   ) +
-  scale_fill_manual(
-    values = c("Fail" = "#e74c3c", "Pass" = "#2ecc71"),
-    labels = c("Fail" = "Nie zdał (Fail)", "Pass" = "Zdał (Pass)")
+  geom_smooth(
+    aes(color = "Linia trendu (regresja liniowa)"),
+    method = "lm",
+    linewidth = 1.15,
+    se = FALSE
   ) +
-  scale_y_continuous(labels = function(x) format(x, big.mark = " ")) +
+  scale_fill_gradient(
+    low = "#f3e8ff",
+    high = "#6a1b9a",
+    labels = function(x) format(x, big.mark = " ")
+  ) +
+  scale_color_manual(
+    name = NULL,
+    values = c(
+      "Próg zaliczenia (50 pkt)" = "#eb5161",
+      "Linia trendu (regresja liniowa)" = "#1f2d3d"
+    )
+  ) +
+  guides(
+    color = guide_legend(
+      override.aes = list(linetype = c("solid", "dashed"))
+    )
+  ) +
   labs(
-    title = "Rozkład frekwencji w podziale na wynik egzaminu",
-    subtitle = "Nałożone histogramy pokazują przesunięcie grupy oblewającej w stronę niższej frekwencji",
-    x = "Frekwencja na zajęciach (%)",
-    y = "Liczba uczniów",
-    fill = "Status egzaminu:"
-  ) +
-  theme_minimal(base_size = 11) +
-  theme(
-    plot.title = element_text(face = "bold", size = 12.5),
-    plot.subtitle = element_text(size = 10, color = "#555555"),
-    legend.position = "bottom",
-    legend.title = element_text(face = "bold"),
-    panel.grid.minor = element_blank()
-  )
-```
-tak pan mowil zeby zrobic, nie wiem tylko co zrobic z kolorkami 
-
-
-```{r}
-library(tidyverse)
-library(ggiraph)
-
-# 1. Wybieramy kluczowe czynniki liczbowe oraz wynik egzaminu i nadajemy polskie nazwy
-dane_kor <- dane_gotowe %>%
-  select(
-    "Wynik egzaminu" = exam_score,
-    "Poprzedni wynik" = previous_exam_score,
-    "Nauka dziennie (h)" = study_hours_per_day,
-    "Frekwencja (%)" = attendance_percentage,
-    "Odrabianie zadań (%)" = assignment_completion_rate,
-    "Testy próbne" = practice_tests_completed,
-    "Sen (h)" = sleep_hours,
-    "Czas przed ekranem (h)" = daily_screen_time,
-    "Poziom stresu" = stress_level
-  )
-
-# 2. Liczymy macierz korelacji i budujemy tekst do dymków po najechaniu
-macierz_kor <- cor(dane_kor, use = "complete.obs") %>%
-  round(3) %>%
-  as.data.frame() %>%
-  rownames_to_column(var = "Zmienna1") %>%
-  pivot_longer(
-    cols = -Zmienna1,
-    names_to = "Zmienna2",
-    values_to = "Korelacja"
-  ) %>%
-  mutate(
-    Zmienna1 = factor(Zmienna1, levels = rev(colnames(dane_kor))),
-    Zmienna2 = factor(Zmienna2, levels = colnames(dane_kor)),
-    kierunek = case_when(
-      Zmienna1 == Zmienna2 ~ "Ta sama zmienna (korelacja pełna = 1)",
-      Korelacja >= 0.5 ~ "Silna zależność dodatnia (wzrost jednego wspiera drugie)",
-      Korelacja >= 0.2 ~ "Umiarkowana zależność dodatnia",
-      Korelacja <= -0.5 ~ "Silna zależność ujemna (wzrost jednego obniża drugie)",
-      Korelacja <= -0.2 ~ "Umiarkowana zależność ujemna",
-      TRUE ~ "Brak istotnej zależności (czynniki niezależne)"
-    ),
-    opis_dymek = paste0(
-      "<b>", Zmienna1, "</b> × <b>", Zmienna2, "</b><br>",
-      "Współczynnik korelacji (r): <b>", sprintf("%.3f", Korelacja), "</b><br>",
-      "<i>", kierunek, "</i>"
-    ),
-    kolor_tekstu = ifelse(abs(Korelacja) > 0.65, "white", "#1f2d3d")
-  )
-
-# 3. Rysujemy estetyczną, kwadratową szachownicę z interaktywnymi kafelkami
-p5 <- ggplot(macierz_kor, aes(x = Zmienna2, y = Zmienna1, fill = Korelacja)) +
-  geom_tile_interactive(
-    aes(tooltip = opis_dymek, data_id = paste(Zmienna1, Zmienna2)),
-    color = "white",
-    linewidth = 1.1
-  ) +
-  geom_text(
-    aes(label = sprintf("%.2f", Korelacja), color = kolor_tekstu),
-    size = 3.1,
-    fontface = "bold"
-  ) +
-  scale_color_identity() +
-  scale_fill_gradient2(
-    low = "#d95f59",
-    mid = "#f8f9fa",
-    high = "#1b9e77",
-    midpoint = 0,
-    limits = c(-1, 1)
-  ) +
-  coord_fixed() +
-  labs(
-    title = "Macierz korelacji czynników wpływających na wynik egzaminu",
-    subtitle = "Najedź na dowolny kafelek, aby zobaczyć dokładną korelację i jej siłę",
-    x = NULL,
-    y = NULL,
-    fill = "Korelacja (r):"
-  ) +
-  theme_minimal(base_size = 11) +
-  theme(
-    plot.title = element_text(face = "bold", size = 12.5, color = "#2c3e50"),
-    plot.subtitle = element_text(size = 10, color = "#555555"),
-    axis.text.x = element_text(angle = 35, hjust = 1, face = "bold", size = 9, color = "#2c3e50"),
-    axis.text.y = element_text(face = "bold", size = 9, color = "#2c3e50"),
-    panel.grid = element_blank(),
-    legend.position = "right",
-    legend.title = element_text(face = "bold", size = 9.5)
-  )
-
-# 4. Wyświetlamy z płynnym skalowaniem i obwódką po najechaniu
-girafe(
-  ggobj = p5,
-  width_svg = 8.5,
-  height_svg = 6,
-  options = list(
-    opts_sizing(rescale = TRUE, width = 1),
-    opts_tooltip(css = "background-color:white;color:#2c3e50;padding:10px;border-radius:6px;box-shadow: 0 2px 8px rgba(0,0,0,0.18);font-family:sans-serif;font-size:12px;"),
-    opts_hover(css = "stroke:#2c3e50;stroke-width:2px;cursor:pointer;")
-  )
-)
-```
-```{r}
-library(tidyverse)
-
-# 1. Liczymy dokładny odsetek zdających dla każdego poziomu wykształcenia rodziców
-dane_wykres6 <- dane_gotowe %>%
-  filter(!is.na(parent_education)) %>%
-  group_by(parent_education) %>%
-  summarise(
-    zdawalnosc = round(mean(pass_status == "Pass") * 100, 1),
-    liczba = n(),
-    .groups = "drop"
-  ) %>%
-  arrange(zdawalnosc) %>%
-  mutate(parent_education = factor(parent_education, levels = parent_education))
-
-# 2. Rysujemy elegancki poziomy wykres lizakowy (Lollipop chart)
-ggplot(dane_wykres6, aes(x = zdawalnosc, y = parent_education)) +
-  geom_segment(
-    aes(x = 0, xend = zdawalnosc, y = parent_education, yend = parent_education),
-    color = "#bdc3c7",
-    linewidth = 1.4
-  ) +
-  geom_point(color = "#2ecc71", size = 5.5) +
-  geom_text(
-    aes(label = paste0(zdawalnosc, "%")),
-    hjust = -0.35,
-    fontface = "bold",
-    size = 3.8,
-    color = "#2c3e50"
-  ) +
-  scale_x_continuous(limits = c(0, 105), labels = function(x) paste0(x, "%")) +
-  labs(
-    title = "Równość szans: Wykształcenie rodziców a zdawalność egzaminu",
-    subtitle = "Odsetek uczniów zdających egzamin (Pass) w zależności od wykształcenia rodziców",
-    x = "Odsetek zdających (%)",
-    y = NULL
+    title = "Wpływ czasu nauki na wynik egzaminu końcowego",
+    subtitle = "Mapa ciepła zagęszczenia uczniów (100 tys. obserwacji) względem progu zaliczenia",
+    x = "Czas nauki (godz. dziennie)",
+    y = "Wynik egzaminu (pkt)",
+    fill = "Liczba uczniów:"
   ) +
   theme_minimal(base_size = 11.5) +
   theme(
     plot.title = element_text(face = "bold", size = 12.5, color = "#2c3e50"),
     plot.subtitle = element_text(size = 10, color = "#555555"),
-    axis.text.y = element_text(face = "bold", size = 10.5, color = "#2c3e50"),
-    panel.grid.major.y = element_blank(),
+    legend.position = "bottom",
+    legend.box = "horizontal",
+    legend.title = element_text(face = "bold", size = 9.5),
     panel.grid.minor = element_blank()
   )
+```
+tak pan mowil zeby zrobic, nie wiem tylko co zrobic z kolorkami 
+
+```{r}
+library(tidyverse)
+
+# 1. Przygotowujemy etykiety dla korepetycji
+dane_wykres_korki <- dane_gotowe %>%
+  filter(!is.na(private_tuition), !is.na(exam_score)) %>%
+  mutate(
+    korki_opis = factor(
+      ifelse(private_tuition == 1, "Tak (Korepetycje)", "Nie (Brak korepetycji)"),
+      levels = c("Nie (Brak korepetycji)", "Tak (Korepetycje)")
+    )
+  )
+
+# 2. Czysty wykres skrzypcowy (bez pudełka) w różowej tonacji + próg zaliczenia (50 pkt)
+ggplot(dane_wykres_korki, aes(x = korki_opis, y = exam_score, fill = korki_opis)) +
+  geom_violin(
+    alpha = 0.8,
+    color = "#880e4f",
+    linewidth = 0.7,
+    draw_quantiles = 0.5,
+    trim = FALSE
+  ) +
+  stat_summary(
+    aes(shape = "Średni wynik grupy"),
+    fun = mean,
+    geom = "point",
+    size = 3.5,
+    color = "#880e4f"
+  ) +
+  geom_hline(
+    aes(yintercept = 50, linetype = "Próg zaliczenia (50 pkt)"),
+    color = "#eb5161",
+    linewidth = 1
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Nie (Brak korepetycji)" = "#f8bbd0",
+      "Tak (Korepetycje)" = "#f06292"
+    ),
+    guide = "none"
+  ) +
+  scale_linetype_manual(name = NULL, values = c("Próg zaliczenia (50 pkt)" = "dashed")) +
+  scale_shape_manual(name = NULL, values = c("Średni wynik grupy" = 18)) +
+  labs(
+    title = "Rozkład wyników egzaminu a korzystanie z korepetycji",
+    subtitle = "Wykres gęstości rozkładu (100 tys. obserwacji) z zaznaczoną medianą – niemal identyczne kształty obu grup",
+    x = "Korzystanie z korepetycji (private_tuition)",
+    y = "Wynik egzaminu (pkt)"
+  ) +
+  theme_minimal(base_size = 11.5) +
+  theme(
+    plot.title = element_text(face = "bold", size = 12.5, color = "#2c3e50"),
+    plot.subtitle = element_text(size = 10, color = "#555555"),
+    legend.position = "bottom",
+    legend.box = "horizontal",
+    panel.grid.minor = element_blank(),
+    panel.grid.major.x = element_blank()
+  )
+```
+po plci i czegos bo moze byc jakas zmienne zaklocjaca
+
+umre, za duzo gadalm
+```{r}
+dane_gotowe %>%
+  select(where(is.numeric)) %>%
+  cor(use = "complete.obs") %>%
+  .[, "exam_score"] %>%
+  sort(decreasing = TRUE)
+```
+
+
+```{r warning=FALSE}
+library(tidyverse)
+library(plotly)
+
+# 1. Wybieramy 8 istotnych zmiennych
+wybrane_kolumny <- c(
+  "exam_score" = "Wynik egzaminu",
+  "previous_exam_score" = "Poprzedni wynik",
+  "study_hours_per_day" = "Nauka dziennie (h)",
+  "practice_tests_completed" = "Testy próbne",
+  "assignment_completion_rate" = "Odrabianie zadań (%)",
+  "attendance_percentage" = "Frekwencja (%)",
+  "sleep_hours" = "Sen (h)",
+  "stress_level" = "Poziom stresu"
+)
+
+macierz_cor <- dane_gotowe %>%
+  select(all_of(names(wybrane_kolumny))) %>%
+  rename_with(~ wybrane_kolumny[.x]) %>%
+  cor(use = "complete.obs")
+
+# 2. Przygotowujemy dane i ciemny, czytelny tekst do dymka po najechaniu
+etykiety <- unname(wybrane_kolumny)
+
+dane_plotly5 <- expand.grid(
+  Zmienna1 = etykiety,
+  Zmienna2 = etykiety,
+  stringsAsFactors = FALSE
+) %>%
+  mutate(
+    r = as.vector(macierz_cor),
+    opis_znaczenia = case_when(
+      Zmienna1 == Zmienna2 ~ "Ta sama zmienna (korelacja pełna).",
+      (Zmienna1 == "Wynik egzaminu" | Zmienna2 == "Wynik egzaminu") & r >= 0.40 ~
+        "Najsilniejszy czynnik sukcesu – wyraźnie podnosi wynik i szansę na zdanie.",
+      (Zmienna1 == "Wynik egzaminu" | Zmienna2 == "Wynik egzaminu") & r >= 0.25 ~
+        "Wyraźny pozytywny wpływ – systematyczność realnie przekłada się na punkty.",
+      (Zmienna1 == "Wynik egzaminu" | Zmienna2 == "Wynik egzaminu") & r >= 0.10 ~
+        "Umiarkowane wsparcie – stabilizuje wynik powyżej progu 50 pkt.",
+      (Zmienna1 == "Wynik egzaminu" | Zmienna2 == "Wynik egzaminu") & r <= -0.10 ~
+        "Czynnik obniżający wynik – wyższy stres pogarsza rezultat egzaminu.",
+      r >= 0.30 ~
+        "Silne powiązanie nawyków – te dwa zachowania idą ze sobą w parze.",
+      r <= -0.15 ~
+        "Zależność odwrotna – wzrost jednego czynnika wiąże się ze spadkiem drugiego.",
+      TRUE ~
+        "Brak istotnego związku – czynniki działają od siebie niezależnie."
+    ),
+    tekst_dymek = paste0(
+      "<span style='color:#1e293b; font-size:12px;'><b>", Zmienna2, " × ", Zmienna1, "</b></span><br>",
+      "<span style='color:#0f172a; font-size:18px;'><b>r = ", sprintf("%.2f", r), "</b></span><br>",
+      "<span style='color:#475569; font-size:11px;'>", opis_znaczenia, "</span>"
+    ),
+    Zmienna1 = factor(Zmienna1, levels = etykiety),
+    Zmienna2 = factor(Zmienna2, levels = rev(etykiety))
+  )
+
+# 3. Interaktywna macierz z idealnymi kwadracikami (scaleanchor = "x") i wyraźnym dymkiem
+plot_ly(
+  data = dane_plotly5,
+  x = ~Zmienna1,
+  y = ~Zmienna2,
+  z = ~r,
+  type = "heatmap",
+  colorscale = list(
+    c(0.0, "#eb5161"),
+    c(0.5, "#f8f9fa"),
+    c(1.0, "#1b8a5a")
+  ),
+  zmin = -0.45,
+  zmax = 0.45,
+  xgap = 3,
+  ygap = 3,
+  text = ~tekst_dymek,
+  hoverinfo = "text",
+  colorbar = list(
+    title = list(text = "<b>Korelacja (r):</b>", font = list(size = 11)),
+    tickvals = c(-0.45, 0, 0.45),
+    ticktext = c("-0.45", "0.00", "≥ 0.45"),
+    len = 0.65
+  )
+) %>%
+  layout(
+    width = 620,
+    height = 560,
+    title = list(
+      text = paste0(
+        "<b>Macierz korelacji czynników wpływających na wynik egzaminu</b><br>",
+        "<span style='font-size:12px; color:#555555;'>Najedź na dowolny kafelek, aby zobaczyć wartość korelacji i jej znaczenie</span>"
+      ),
+      x = 0.02,
+      y = 0.96
+    ),
+    xaxis = list(
+      title = "",
+      tickangle = -35,
+      tickfont = list(size = 11, color = "#2c3e50"),
+      showgrid = FALSE,
+      zeroline = FALSE
+    ),
+    yaxis = list(
+      title = "",
+      tickfont = list(size = 11, color = "#2c3e50"),
+      showgrid = FALSE,
+      zeroline = FALSE,
+      scaleanchor = "x",
+      scaleratio = 1
+    ),
+    margin = list(l = 145, r = 30, t = 75, b = 140),
+    hoverlabel = list(
+      bgcolor = "#ffffff",
+      bordercolor = "#94a3b8",
+      font = list(color = "#1e293b"),
+      align = "left"
+    )
+  ) %>%
+  config(displayModeBar = FALSE)
+```
+```{r}
+dane_gotowe %>%
+  select(-any_of(c("X", "questions_correct", "questions_attempted", "pass_status"))) %>%
+  mutate(across(where(~ is.character(.) || is.factor(.)), ~ as.numeric(as.factor(.)))) %>%
+  cor(use = "complete.obs") %>%
+  .[, "exam_score"] %>%
+  sort(decreasing = TRUE)
 ```
 
 ```{r}
@@ -774,4 +873,4 @@ girafe(
   )
 )
 ```
-...on to chcial ale chyba bez sensu 
+...chyba bez sensu 
