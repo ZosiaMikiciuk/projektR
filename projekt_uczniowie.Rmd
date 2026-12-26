@@ -14,13 +14,13 @@ library(naniar)
 dane <- read.csv("student_exam_performance.csv", sep=",")
 ```
 
-# Wprowadzenie
+# 1. Wprowadzenie
 
 tutaj opisać wprowadzenie co i jak cel analizy, uzyte dane
 
-# Porządkowanie i czyszczenie danych
+# 2. Porządkowanie i czyszczenie danych
 
-## Braki danych
+## 2.1 Braki danych
 
 ```{r}
 vis_miss(dane, warn_large_data = FALSE)
@@ -241,7 +241,7 @@ potem można drugi raz zrobić mape korlacji z tym 6
 6.  Równość szans – Wykres słupkowy skumulowany 100%
 
 
-
+## 3.1 wykres 1 - skala problemu 
 ```{r}
 # 1. skala problemu - wykres słupkowy zdawolności
 library(tidyverse)
@@ -278,6 +278,8 @@ ggplot(dane_wykres1, aes(x = pass_status, y = procent, fill = pass_status)) +
   )
 ```
 
+
+## 3.2 wykres 2 - hamulce zdawalności
 ```{r}
 library(tidyverse)
 library(ggiraph)
@@ -376,6 +378,9 @@ girafe(
   )
 )
 ```
+
+
+## 3.3 wykres 3 - efektywność metod nauki
 ```{r}
 library(tidyverse)
 library(gganimate)
@@ -437,10 +442,9 @@ animate(
   renderer = gifski_renderer()
 )
 ```
-chyba bym wyrzucila ten wykres nie wiem czy jest potrzebny, bo nie widać różnicy w jakości notatek, a wykres jest trochę za bardzo zagmatwany.
-No chyba, że można by zrobić z tego wniosek - nie wiem. mozna o to spytać 
 
-```{r}
+## 3.4 wykres 4 - mapa grupy największego ryzyka
+```{r warning=FALSE}
 library(tidyverse)
 
 # 1. Automatycznie wykrywamy kolumnę z czasem nauki
@@ -498,13 +502,14 @@ ggplot(dane_wykres4, aes(x = czas_nauki, y = exam_score)) +
     panel.grid.minor = element_blank()
   )
 ```
-tak pan mowil zeby zrobic, nie wiem tylko co zrobic z kolorkami 
 
+
+## 3.5 wykres 5 - mapa korelacji czynników
 ```{r}
 library(tidyverse)
 
-# 1. Przygotowujemy etykiety dla korepetycji
-dane_wykres_korki <- dane_gotowe %>%
+# 1. Przygotowujemy dane dla korepetycji
+dane_korki <- dane_gotowe %>%
   filter(!is.na(private_tuition), !is.na(exam_score)) %>%
   mutate(
     korki_opis = factor(
@@ -513,14 +518,14 @@ dane_wykres_korki <- dane_gotowe %>%
     )
   )
 
-# 2. Czysty wykres skrzypcowy (bez pudełka) w różowej tonacji + próg zaliczenia (50 pkt)
-ggplot(dane_wykres_korki, aes(x = korki_opis, y = exam_score, fill = korki_opis)) +
+# 2. Czysty różowy wykres skrzypcowy z medianą, średnią i progiem zaliczenia
+ggplot(dane_korki, aes(x = korki_opis, y = exam_score, fill = korki_opis)) +
   geom_violin(
-    alpha = 0.8,
+    alpha = 0.82,
     color = "#880e4f",
     linewidth = 0.7,
     draw_quantiles = 0.5,
-    trim = FALSE
+    trim = TRUE
   ) +
   stat_summary(
     aes(shape = "Średni wynik grupy"),
@@ -541,11 +546,17 @@ ggplot(dane_wykres_korki, aes(x = korki_opis, y = exam_score, fill = korki_opis)
     ),
     guide = "none"
   ) +
-  scale_linetype_manual(name = NULL, values = c("Próg zaliczenia (50 pkt)" = "dashed")) +
-  scale_shape_manual(name = NULL, values = c("Średni wynik grupy" = 18)) +
+  scale_linetype_manual(
+    name = NULL,
+    values = c("Próg zaliczenia (50 pkt)" = "dashed")
+  ) +
+  scale_shape_manual(
+    name = NULL,
+    values = c("Średni wynik grupy" = 18)
+  ) +
   labs(
     title = "Rozkład wyników egzaminu a korzystanie z korepetycji",
-    subtitle = "Wykres gęstości rozkładu (100 tys. obserwacji) z zaznaczoną medianą – niemal identyczne kształty obu grup",
+    subtitle = "Gęstość rozkładu (100 tys. obserwacji) z medianą i średnią – niemal identyczne wyniki obu grup",
     x = "Korzystanie z korepetycji (private_tuition)",
     y = "Wynik egzaminu (pkt)"
   ) +
@@ -559,18 +570,97 @@ ggplot(dane_wykres_korki, aes(x = korki_opis, y = exam_score, fill = korki_opis)
     panel.grid.major.x = element_blank()
   )
 ```
-po plci i czegos bo moze byc jakas zmienne zaklocjaca
 
-umre, za duzo gadalm
+### 3.5.1 zmienna zakłócająca 
 ```{r}
-dane_gotowe %>%
-  select(where(is.numeric)) %>%
-  cor(use = "complete.obs") %>%
-  .[, "exam_score"] %>%
-  sort(decreasing = TRUE)
+
+library(tidyverse)
+library(DT)
+
+# 1. Przygotowujemy dane z ładnym formatowaniem liczb
+tabela_korki <- dane_gotowe %>%
+  filter(!is.na(private_tuition)) %>%
+  mutate(
+    Grupa = ifelse(private_tuition == 1, "Korepetycje (Tak)", "Brak korepetycji (Nie)")
+  ) %>%
+  group_by(Grupa) %>%
+  summarise(
+    `Liczba uczniów` = format(n(), big.mark = " "),
+    `Wynik egzaminu (pkt)` = sprintf("%.2f", mean(exam_score, na.rm = TRUE)),
+    `Poprzedni egzamin (pkt)` = sprintf("%.2f", mean(previous_exam_score, na.rm = TRUE)),
+    `Nauka (h/dzień)` = sprintf("%.2f", mean(study_hours_per_day, na.rm = TRUE)),
+    `Sen (h/dzień)` = sprintf("%.2f", mean(sleep_hours, na.rm = TRUE)),
+    .groups = "drop"
+  ) %>%
+  arrange(desc(Grupa))
+
+# 2. Dopieszczona tabelka w różowo-śliwkowym stylu
+datatable(
+  tabela_korki,
+  rownames = FALSE,
+  class = "hover",
+  caption = htmltools::tags$caption(
+    style = "caption-side: top; text-align: left; font-family: sans-serif; margin-bottom: 10px;",
+    htmltools::tags$span(
+      style = "font-size: 16px; font-weight: bold; color: #4a148c;",
+      "Porównanie profilu uczniów: weryfikacja zmiennej zakłócającej"
+    ),
+    htmltools::tags$br(),
+    htmltools::tags$span(
+      style = "font-size: 12.5px; color: #666666; font-weight: normal;",
+      "Średnie wartości kluczowych wskaźników dla grup z korepetycjami i bez nich"
+    )
+  ),
+  options = list(
+    dom = "t",
+    ordering = FALSE,
+    columnDefs = list(
+      list(className = "dt-center", targets = 1:5),
+      list(className = "dt-left", targets = 0)
+    ),
+    # Kolorowanie paska nagłówka (różowe tło, śliwkowy tekst)
+    initComplete = JS(
+      "function(settings, json) {",
+      "$(this.api().table().header()).css({",
+      "  'background-color': '#f8bbd0',",
+      "  'color': '#4a148c',",
+      "  'font-family': 'sans-serif',",
+      "  'font-size': '13px'",
+      "});",
+      "$(this.api().table().header()).find('th').css({",
+      "  'border-bottom': '2px solid #880e4f',",
+      "  'padding': '12px 10px'",
+      "});",
+      "}"
+    )
+  )
+) %>%
+  formatStyle(
+    "Grupa",
+    fontWeight = "bold",
+    color = "#2c3e50",
+    fontFamily = "sans-serif"
+  ) %>%
+  formatStyle(
+    "Wynik egzaminu (pkt)",
+    backgroundColor = "#fce4ec",
+    color = "#880e4f",
+    fontWeight = "bold",
+    fontFamily = "sans-serif"
+  ) %>%
+  formatStyle(
+    columns = names(tabela_korki),
+    fontSize = "13.5px",
+    fontFamily = "sans-serif",
+    padding = "12px 10px",
+    borderBottom = "1px solid #f0e6f6"
+  )
 ```
 
 
+
+
+## 3.6 wykres 6 - macierz korelacji czynników
 ```{r warning=FALSE}
 library(tidyverse)
 library(plotly)
@@ -689,188 +779,235 @@ plot_ly(
   ) %>%
   config(displayModeBar = FALSE)
 ```
-```{r}
-dane_gotowe %>%
-  select(-any_of(c("X", "questions_correct", "questions_attempted", "pass_status"))) %>%
-  mutate(across(where(~ is.character(.) || is.factor(.)), ~ as.numeric(as.factor(.)))) %>%
-  cor(use = "complete.obs") %>%
-  .[, "exam_score"] %>%
-  sort(decreasing = TRUE)
-```
 
+##3.7 tabelka podsumowanie  
 ```{r}
 library(tidyverse)
 
-# 1. Łączymy oba czynniki zaplecza domowego (dochód rodziny i wykształcenie rodziców) w jeden zestaw
-dane_wykres6 <- dane_gotowe %>%
-  select(pass_status, family_income, parent_education) %>%
-  pivot_longer(
-    cols = c(family_income, parent_education),
-    names_to = "czynnik",
-    values_to = "kategoria"
-  ) %>%
-  filter(!is.na(kategoria)) %>%
+# 1. Przygotowujemy dane dla dochodu rodziny (w poprawnej kolejności)
+dane_rownosc <- dane_gotowe %>%
+  filter(!is.na(family_income), !is.na(exam_score)) %>%
   mutate(
-    czynnik = recode(
-      czynnik,
-      "family_income" = "Dochód rodziny",
-      "parent_education" = "Wykształcenie rodziców"
-    ),
-    kategoria = factor(
-      kategoria,
-      levels = c("Low", "Medium", "High", "No Formal", "High School", "Bachelor", "Master", "PhD")
-    ),
-    pass_status = factor(pass_status, levels = c("Fail", "Pass"))
+    income_pl = factor(
+      recode(
+        as.character(family_income),
+        "Low" = "Niski",
+        "Lower-Middle" = "Niższy średni",
+        "Middle" = "Średni",
+        "Upper-Middle" = "Wyższy średni",
+        "High" = "Wysoki"
+      ),
+      levels = c("Niski", "Niższy średni", "Średni", "Wyższy średni", "Wysoki")
+    )
   ) %>%
-  group_by(czynnik, kategoria, pass_status) %>%
-  summarise(liczba = n(), .groups = "drop") %>%
-  group_by(czynnik, kategoria) %>%
-  mutate(procent = round(liczba / sum(liczba) * 100, 1))
+  group_by(income_pl) %>%
+  summarise(
+    odsetek_zdajacych = mean(exam_score >= 50, na.rm = TRUE) * 100,
+    n = n(),
+    .groups = "drop"
+  )
 
-# 2. Rysujemy estetyczny, smukły wykres słupkowy skumulowany 100% w dwóch panelach
-ggplot(dane_wykres6, aes(x = kategoria, y = procent, fill = pass_status)) +
-  geom_col(width = 0.52, color = "white", linewidth = 0.7) +
+# 2. Czysty fioletowo-różowy wykres słupkowy z etykietami
+ggplot(dane_rownosc, aes(x = income_pl, y = odsetek_zdajacych, fill = income_pl)) +
+  geom_col(width = 0.62, alpha = 0.9, color = "#4a148c", linewidth = 0.5) +
   geom_text(
-    aes(label = paste0(procent, "%")),
-    position = position_stack(vjust = 0.5),
-    color = "white",
+    aes(label = sprintf("%.1f%%", odsetek_zdajacych)),
+    vjust = -0.6,
     fontface = "bold",
-    size = 3.3
+    size = 4.2,
+    color = "#4a148c"
   ) +
-  facet_wrap(~ czynnik, scales = "free_x") +
   scale_fill_manual(
-    values = c("Fail" = "#e06c75", "Pass" = "#2bb673"),
-    labels = c("Fail" = "Nie zdał (Fail)", "Pass" = "Zdał (Pass)")
+    values = c("#f8bbd0", "#f48fb1", "#ce93d8", "#ba68c8", "#8e24aa"),
+    guide = "none"
   ) +
-  scale_y_continuous(labels = function(x) paste0(x, "%"), expand = expansion(mult = c(0, 0.02))) +
+  scale_y_continuous(
+    limits = c(0, 100),
+    labels = function(x) paste0(x, "%"),
+    expand = expansion(mult = c(0, 0.05))
+  ) +
   labs(
-    title = "Równość szans: Zaplecze domowe a zdawalność egzaminu",
-    subtitle = "Odsetek uczniów zdających i oblewających w podziale na dochód rodziny i wykształcenie rodziców",
-    x = NULL,
-    y = "Udział uczniów (%)",
-    fill = "Status egzaminu:"
+    title = "Równość szans: zdawalność egzaminu a dochód rodziny",
+    subtitle = "Odsetek uczniów, którzy zdali egzamin (≥ 50 pkt), w zależności od poziomu dochodu rodziny",
+    x = "Poziom dochodu rodziny (family_income)",
+    y = "Odsetek zdających (%)"
   ) +
-  theme_minimal(base_size = 11) +
+  theme_minimal(base_size = 11.5) +
   theme(
     plot.title = element_text(face = "bold", size = 12.5, color = "#2c3e50"),
     plot.subtitle = element_text(size = 10, color = "#555555"),
-    strip.text = element_text(face = "bold", size = 10.5, color = "#2c3e50"),
-    axis.text.x = element_text(angle = 20, hjust = 1, face = "bold", size = 9.5),
-    legend.position = "bottom",
-    legend.title = element_text(face = "bold"),
+    panel.grid.minor = element_blank(),
     panel.grid.major.x = element_blank(),
-    panel.grid.minor = element_blank()
+    axis.text.x = element_text(face = "bold", color = "#2c3e50", size = 10.5)
   )
 ```
-poprawie bo brzydkie troche wyglądowe 
+
 
 ```{r}
 library(tidyverse)
-library(ggiraph)
 
-# 1. Zamieniamy wszystkie zmienne tekstowe/uporządkowane na liczby przed cor()
-dane_kor_soc <- dane_gotowe %>%
-  mutate(
-    dochod_num = as.numeric(factor(family_income, levels = c("Low", "Medium", "High"))),
-    wykszt_rodzicow_num = as.numeric(factor(
-      parent_education,
-      levels = c("No Formal", "High School", "Bachelor", "Master", "PhD")
-    )),
-    motywacja_num = as.numeric(factor(motivation_level, levels = c("Low", "Medium", "High"))),
-    korepetycje_num = ifelse(private_tuition == 1 | private_tuition == "Yes", 1, 0),
-    internet_num = ifelse(internet_access == 1 | internet_access == "Yes", 1, 0),
-    szkola_pryw_num = ifelse(school_type == "Private", 1, 0),
-    miasto_num = ifelse(urban_rural == "Urban", 1, 0)
-  ) %>%
+# 1. Wybieramy zmienne do modelu i standaryzujemy je, aby móc porównać siłę wpływu
+dane_model <- dane_gotowe %>%
   select(
-    "Wynik egzaminu" = exam_score,
-    "Dochód rodziny" = dochod_num,
-    "Wykształcenie rodziców" = wykszt_rodzicow_num,
-    "Korepetycje" = korepetycje_num,
-    "Dostęp do internetu" = internet_num,
-    "Szkoła prywatna" = szkola_pryw_num,
-    "Miasto (vs Wieś)" = miasto_num,
-    "Poziom motywacji" = motywacja_num
-  )
-
-# 2. Liczymy korelację rang Spearmana (wszystkie kolumny są już liczbami)
-macierz_kor7 <- cor(dane_kor_soc, use = "complete.obs", method = "spearman") %>%
-  round(3) %>%
-  as.data.frame() %>%
-  rownames_to_column(var = "Zmienna1") %>%
-  pivot_longer(
-    cols = -Zmienna1,
-    names_to = "Zmienna2",
-    values_to = "Korelacja"
+    exam_score,
+    study_hours_per_day,
+    sleep_hours,
+    private_tuition,
+    previous_exam_score
   ) %>%
-  mutate(
-    Zmienna1 = factor(Zmienna1, levels = rev(colnames(dane_kor_soc))),
-    Zmienna2 = factor(Zmienna2, levels = colnames(dane_kor_soc)),
-    kierunek = case_when(
-      Zmienna1 == Zmienna2 ~ "Ta sama zmienna (korelacja pełna = 1)",
-      Korelacja >= 0.4 ~ "Wyraźna zależność dodatnia",
-      Korelacja >= 0.15 ~ "Słaba / umiarkowana zależność dodatnia",
-      Korelacja <= -0.4 ~ "Wyraźna zależność ujemna",
-      Korelacja <= -0.15 ~ "Słaba / umiarkowana zależność ujemna",
-      TRUE ~ "Brak istotnej zależności (czynnik nie różnicuje wyniku)"
-    ),
-    opis_dymek = paste0(
-      "<b>", Zmienna1, "</b> × <b>", Zmienna2, "</b><br>",
-      "Korelacja Spearmana (ρ): <b>", sprintf("%.3f", Korelacja), "</b><br>",
-      "<i>", kierunek, "</i>"
-    ),
-    kolor_tekstu = ifelse(abs(Korelacja) > 0.65, "white", "#1f2d3d")
-  )
+  drop_na() %>%
+  mutate(across(everything(), ~ as.numeric(scale(.))))
 
-# 3. Rysujemy drugą interaktywną szachownicę
-p7 <- ggplot(macierz_kor7, aes(x = Zmienna2, y = Zmienna1, fill = Korelacja)) +
-  geom_tile_interactive(
-    aes(tooltip = opis_dymek, data_id = paste(Zmienna1, Zmienna2)),
-    color = "white",
-    linewidth = 1.1
-  ) +
+# 2. Budujemy prosty model liniowy i wyciągamy współczynniki (bez wyrazu wolnego)
+model <- lm(exam_score ~ ., data = dane_model)
+
+waznosc <- tibble(
+  zmienna = names(coef(model))[-1],
+  beta = unname(coef(model))[-1]
+) %>%
+  mutate(
+    etykieta = recode(
+      zmienna,
+      "previous_exam_score" = "Poprzedni egzamin",
+      "study_hours_per_day" = "Czas nauki (h/dzień)",
+      "sleep_hours" = "Sen (h/dzień)",
+      "private_tuition" = "Korepetycje (Tak/Nie)"
+    ),
+    kategoria = ifelse(abs(beta) >= 0.05, "Istotny wpływ", "Brak / śladowy wpływ")
+  ) %>%
+  arrange(beta) %>%
+  mutate(etykieta = factor(etykieta, levels = etykieta))
+
+# 3. Czysty poziomy wykres lizakowy (lollipop chart) w fioletowo-różowej palecie
+ggplot(waznosc, aes(x = beta, y = etykieta, color = kategoria)) +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "#888888", linewidth = 0.7) +
+  geom_segment(aes(x = 0, xend = beta, y = etykieta, yend = etykieta), linewidth = 1.6) +
+  geom_point(size = 4.5) +
   geom_text(
-    aes(label = sprintf("%.2f", Korelacja), color = kolor_tekstu),
-    size = 3.1,
-    fontface = "bold"
+    aes(label = sprintf("%.3f", beta)),
+    hjust = -0.35,
+    fontface = "bold",
+    size = 3.8,
+    show.legend = FALSE
   ) +
-  scale_color_identity() +
-  scale_fill_gradient2(
-    low = "#d95f59",
-    mid = "#f8f9fa",
-    high = "#1b9e77",
-    midpoint = 0,
-    limits = c(-1, 1)
+  scale_color_manual(
+    values = c("Istotny wpływ" = "#8e24aa", "Brak / śladowy wpływ" = "#f06292"),
+    name = NULL
   ) +
-  coord_fixed() +
+  scale_x_continuous(expand = expansion(mult = c(0.05, 0.22))) +
   labs(
-    title = "Macierz korelacji czynników socjologicznych i środowiskowych",
-    subtitle = "Zależność między zapleczem domowym, otoczeniem ucznia a wynikiem egzaminu (najedź na kafelek)",
-    x = NULL,
-    y = NULL,
-    fill = "Korelacja (ρ):"
+    title = "Który czynnik najmocniej wpływa na wynik egzaminu?",
+    subtitle = "Standaryzowane współczynniki regresji liniowej (β) — porównanie siły wpływu w jednym modelu",
+    x = "Standaryzowany wpływ na wynik egzaminu (β)",
+    y = NULL
   ) +
-  theme_minimal(base_size = 11) +
+  theme_minimal(base_size = 11.5) +
   theme(
     plot.title = element_text(face = "bold", size = 12.5, color = "#2c3e50"),
     plot.subtitle = element_text(size = 10, color = "#555555"),
-    axis.text.x = element_text(angle = 35, hjust = 1, face = "bold", size = 9, color = "#2c3e50"),
-    axis.text.y = element_text(face = "bold", size = 9, color = "#2c3e50"),
-    panel.grid = element_blank(),
-    legend.position = "right",
-    legend.title = element_text(face = "bold", size = 9.5)
+    legend.position = "bottom",
+    panel.grid.minor = element_blank(),
+    panel.grid.major.y = element_blank(),
+    axis.text.y = element_text(face = "bold", color = "#2c3e50", size = 10.5)
   )
+```
 
-# 4. Wyświetlamy z płynnym skalowaniem i obwódką po najechaniu
-girafe(
-  ggobj = p7,
-  width_svg = 8.5,
-  height_svg = 6,
-  options = list(
-    opts_sizing(rescale = TRUE, width = 1),
-    opts_tooltip(css = "background-color:white;color:#2c3e50;padding:10px;border-radius:6px;box-shadow: 0 2px 8px rgba(0,0,0,0.18);font-family:sans-serif;font-size:12px;"),
-    opts_hover(css = "stroke:#2c3e50;stroke-width:2px;cursor:pointer;")
+
+```{r}
+library(tidyverse)
+library(DT)
+
+podsumowanie <- tibble(
+  Czynnik = c(
+    "Czas nauki (study_hours_per_day)",
+    "Długość snu (sleep_hours)",
+    "Frekwencja i zadania domowe",
+    "Testy próbne i jakość notatek",
+    "Dochód rodziny (family_income)",
+    "Korepetycje (private_tuition)"
+  ),
+  `Siła wpływu` = c(
+    "Silny pozytywny",
+    "Umiarkowany pozytywny",
+    "Wyraźny (hamulce zdawalności)",
+    "Silny pozytywny",
+    "Wyraźny (różnica w zdawalności)",
+    "Brak wpływu"
+  ),
+  `Kluczowy wniosek` = c(
+    "Najsilniejszy predyktor wyniku — systematyczna nauka realnie podnosi szansę na zdanie.",
+    "Wspiera wynik; największe ryzyko niezdania dotyczy połączenia krótkiego snu i małej liczby godzin nauki.",
+    "Niska frekwencja i brak odrabiania zadań wyraźnie częściej występują w grupie niezdających.",
+    "Większa liczba rozwiązanych testów próbnych oraz lepsze notatki przekładają się na wyższy odsetek zdających.",
+    "Wyraźna luka w zdawalności między najniższym a najwyższym poziomem dochodu rodziny.",
+    "Rozkłady i profile obu grup są niemal identyczne — brak efektu nie wynika ze zmiennej zakłócającej."
   )
 )
+
+datatable(
+  podsumowanie,
+  rownames = FALSE,
+  class = "hover",
+  caption = htmltools::tags$caption(
+    style = "caption-side: top; text-align: left; font-family: sans-serif; margin-bottom: 10px;",
+    htmltools::tags$span(
+      style = "font-size: 16px; font-weight: bold; color: #4a148c;",
+      "Podsumowanie analizy: co naprawdę wpływa na wynik egzaminu?"
+    ),
+    htmltools::tags$br(),
+    htmltools::tags$span(
+      style = "font-size: 12.5px; color: #666666; font-weight: normal;",
+      "Synteza najważniejszych wniosków na podstawie przeprowadzonych wizualizacji"
+    )
+  ),
+  options = list(
+    dom = "t",
+    ordering = FALSE,
+    columnDefs = list(
+      list(className = "dt-left", targets = c(0, 2)),
+      list(className = "dt-center", targets = 1)
+    ),
+    initComplete = JS(
+      "function(settings, json) {",
+      "$(this.api().table().header()).css({",
+      "  'background-color': '#f8bbd0',",
+      "  'color': '#4a148c',",
+      "  'font-family': 'sans-serif',",
+      "  'font-size': '13px'",
+      "});",
+      "$(this.api().table().header()).find('th').css({",
+      "  'border-bottom': '2px solid #880e4f',",
+      "  'padding': '12px 10px'",
+      "});",
+      "}"
+    )
+  )
+) %>%
+  formatStyle(
+    "Czynnik",
+    fontWeight = "bold",
+    color = "#2c3e50",
+    fontFamily = "sans-serif"
+  ) %>%
+  formatStyle(
+    "Siła wpływu",
+    backgroundColor = styleEqual(
+      c("Silny pozytywny", "Umiarkowany pozytywny", "Wyraźny (hamulce zdawalności)", "Wyraźny (różnica w zdawalności)", "Brak wpływu"),
+      c("#e1bee7", "#f3e5f5", "#ede7f6", "#fce4ec", "#f5f5f5")
+    ),
+    color = styleEqual(
+      c("Silny pozytywny", "Umiarkowany pozytywny", "Wyraźny (hamulce zdawalności)", "Wyraźny (różnica w zdawalności)", "Brak wpływu"),
+      c("#4a148c", "#6a1b9a", "#512da8", "#880e4f", "#616161")
+    ),
+    fontWeight = "bold",
+    fontFamily = "sans-serif"
+  ) %>%
+  formatStyle(
+    columns = names(podsumowanie),
+    fontSize = "13px",
+    fontFamily = "sans-serif",
+    padding = "10px",
+    borderBottom = "1px solid #f0e6f6"
+  )
 ```
-...chyba bez sensu 
+
