@@ -780,7 +780,7 @@ plot_ly(
   config(displayModeBar = FALSE)
 ```
 
-##3.7 tabelka podsumowanie  
+##3.7 tabelka podsumowanie   
 ```{r}
 library(tidyverse)
 
